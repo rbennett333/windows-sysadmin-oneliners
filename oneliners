@@ -1,0 +1,174 @@
+:: ============================================================
+:: Windows Sysadmin One-Liners
+:: Author: Ryan Bennett
+:: GitHub: https://github.com/rbenett333
+:: 
+:: A collection of useful Windows command-line sequences for
+:: common sysadmin and helpdesk tasks. Run as Administrator.
+:: ============================================================
+
+
+:: ============================================================
+:: SYSTEM FILE REPAIR
+:: ============================================================
+
+:: Full system repair sequence (the big one — run this first on any sick machine)
+:: Repairs the Windows image, then verifies/repairs system files, then checks disk health
+DISM /Online /Cleanup-Image /RestoreHealth && sfc /scannow && chkdsk C: /f /r /x
+
+:: Quick SFC only (faster, use when you just need a system file check)
+sfc /scannow
+
+:: DISM health check only (no repair, just diagnosis)
+DISM /Online /Cleanup-Image /CheckHealth
+
+:: DISM scan (deeper diagnosis than CheckHealth)
+DISM /Online /Cleanup-Image /ScanHealth
+
+:: DISM restore only (use when SFC fails and needs the image fixed first)
+DISM /Online /Cleanup-Image /RestoreHealth
+
+:: Run SFC and log output to desktop (useful when you need a record for a ticket)
+sfc /scannow & findstr /c:"[SR]" %windir%\logs\cbs\cbs.log > "%UserProfile%\Desktop\sfc_results.txt"
+
+
+:: ============================================================
+:: NETWORK — DNS & IP RESET
+:: ============================================================
+
+:: Full network reset sequence (the one you probably used most)
+:: Flushes DNS, resets Winsock, resets TCP/IP stack, releases and renews IP
+ipconfig /flushdns && netsh winsock reset && netsh int ip reset && ipconfig /release && ipconfig /renew
+
+:: DNS flush only (quick fix for DNS caching issues)
+ipconfig /flushdns
+
+:: Release and renew IP only
+ipconfig /release && ipconfig /renew
+
+:: Display all current IP config (verbose — shows DNS servers, subnet, gateway)
+ipconfig /all
+
+:: Disable and re-enable a NIC by name (replace "Ethernet" with your adapter name)
+:: Useful when a full release/renew isn't cutting it
+netsh interface set interface "Ethernet" disable && timeout /t 3 && netsh interface set interface "Ethernet" enable
+
+:: Reset Winsock only (fixes a lot of weird connectivity issues after malware removal)
+netsh winsock reset
+
+:: Full TCP/IP stack reset (nuclear option for network stack corruption)
+netsh int ip reset && netsh int ipv6 reset
+
+
+:: ============================================================
+:: NETWORK — DIAGNOSTICS
+:: ============================================================
+
+:: Ping gateway and Google DNS, log results to desktop
+ping 192.168.1.1 && ping 8.8.8.8 > "%UserProfile%\Desktop\ping_results.txt"
+
+:: Trace route to Google (good for identifying where packets are dropping)
+tracert 8.8.8.8
+
+:: Show routing table
+route print
+
+:: Show all active connections and listening ports (great for spotting rogue processes)
+netstat -ano
+
+:: Check DNS resolution for a domain
+nslookup google.com
+
+:: Display ARP cache (maps IPs to MACs on the local network)
+arp -a
+
+
+:: ============================================================
+:: WINDOWS UPDATE
+:: ============================================================
+
+:: Force Windows Update check via PowerShell (run from cmd as admin)
+powershell -Command "Get-WindowsUpdateLog"
+
+:: Stop, clear, and restart Windows Update service (fixes stuck updates)
+net stop wuauserv && net stop bits && rd /s /q C:\Windows\SoftwareDistribution && net start wuauserv && net start bits
+
+:: Check Windows Update service status
+sc query wuauserv
+
+
+:: ============================================================
+:: SYSTEM INFO & HEALTH
+:: ============================================================
+
+:: Full system info dump to desktop text file
+systeminfo > "%UserProfile%\Desktop\sysinfo.txt"
+
+:: Check system uptime
+systeminfo | find "System Boot Time"
+
+:: List all installed programs
+wmic product get name,version > "%UserProfile%\Desktop\installed_programs.txt"
+
+:: Show all running processes with memory usage
+tasklist /v
+
+:: Show disk space on all drives
+wmic logicaldisk get name,size,freespace
+
+:: Check battery health report (laptops)
+powercfg /batteryreport /output "%UserProfile%\Desktop\battery_report.html"
+
+:: Generate full power efficiency diagnostics report
+powercfg /energy /output "%UserProfile%\Desktop\power_report.html"
+
+
+:: ============================================================
+:: USER & ACCOUNT MANAGEMENT
+:: ============================================================
+
+:: List all local users
+net user
+
+:: List all local groups
+net localgroup
+
+:: Add a new local user (replace USERNAME and PASSWORD)
+net user USERNAME PASSWORD /add
+
+:: Add user to local administrators group
+net localgroup administrators USERNAME /add
+
+:: Force password change at next login
+net user USERNAME /logonpasswordchg:yes
+
+:: Disable a local user account
+net user USERNAME /active:no
+
+
+:: ============================================================
+:: REMOTE MANAGEMENT
+:: ============================================================
+
+:: Enable Remote Desktop via registry (requires reboot or service restart)
+reg add "HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Terminal Server" /v fDenyTSConnections /t REG_DWORD /d 0 /f
+
+:: Enable WinRM for remote PowerShell management
+winrm quickconfig
+
+:: Test connectivity to a remote machine on RDP port
+powershell -Command "Test-NetConnection -ComputerName HOSTNAME -Port 3389"
+
+
+:: ============================================================
+:: CLEANUP
+:: ============================================================
+
+:: Clear temp files for all users (run as admin)
+del /s /f /q C:\Windows\Temp\*.* && del /s /f /q %temp%\*.*
+
+:: Run Disk Cleanup silently with all options
+cleanmgr /sagerun:1
+
+:: Flush DNS and clear browser cache locations (Edge/Chrome temp files)
+ipconfig /flushdns && del /s /f /q "%LocalAppData%\Microsoft\Edge\User Data\Default\Cache\*.*" && del /s /f /q "%LocalAppData%\Google\Chrome\User Data\Default\Cache\*.*"
